@@ -9,22 +9,103 @@ const RANK: Record<string, number> = {
   "+": 5, "-": 5, "*": 6, "/": 6,
 };
 
-function expression(e: Expr, lang: Language, outer = 0): string {
+const CPP_FLOOR_DIV = [
+  "int floorDiv(int a, int b) {",
+  "  int q = a / b, r = a % b;",
+  "  return r != 0 && (r < 0) != (b < 0) ? q - 1 : q;",
+  "}",
+].join("\n");
+
+function canBeNegative(e: Expr, maybeNeg: ReadonlySet<string>): boolean {
+  if (typeof e === "number") return e < 0;
+  if ("hole" in e) return true;
+  if ("var" in e) return maybeNeg.has(e.var);
+  if ("call" in e) return e.call !== "students";
+  if ("not" in e) return false;
+  if (e.op === "-") return true;
+  return canBeNegative(e.a, maybeNeg) || canBeNegative(e.b, maybeNeg);
+}
+
+/**
+ * Fixed-point analysis: start assuming no variable can be negative, mark any
+ * variable that can receive a negative value (via set, change, count bounds,
+ * `solve` start args, or recursive `again` args), and repeat until stable.
+ * Unused variables default to 0, so they stay non-negative.
+ */
+function findMaybeNegativeVars(program: Program, params: readonly Param[]): Set<string> {
+  const maybeNeg = new Set<string>();
+  let changed = true;
+
+  const mark = (name: string) => {
+    if (!maybeNeg.has(name)) {
+      maybeNeg.add(name);
+      changed = true;
+    }
+  };
+
+  function walk(stmts: readonly Stmt[]) {
+    for (const s of stmts) {
+      switch (s.do) {
+        case "set":
+          if (canBeNegative(s.value, maybeNeg)) mark(s.var);
+          break;
+        case "change":
+          if (canBeNegative(s.by, maybeNeg)) mark(s.var);
+          break;
+        case "count":
+          if (canBeNegative(s.from, maybeNeg) || canBeNegative(s.to, maybeNeg)) mark(s.var);
+          walk(s.body);
+          break;
+        case "while":
+        case "repeat":
+          walk(s.body);
+          break;
+        case "if":
+          walk(s.then);
+          if (s.else) walk(s.else);
+          break;
+        case "again":
+          s.args.forEach((arg, i) => {
+            const p = params[i];
+            if (p && canBeNegative(arg, maybeNeg)) mark(p.name);
+          });
+          break;
+        case "call":
+          break;
+      }
+    }
+  }
+
+  while (changed) {
+    changed = false;
+    for (const p of params) {
+      if (canBeNegative(p.start, maybeNeg)) mark(p.name);
+    }
+    walk(program);
+  }
+  return maybeNeg;
+}
+
+function expression(e: Expr, lang: Language, outer: number, onFloorDiv: () => void, maybeNeg: ReadonlySet<string>): string {
   if (typeof e === "number") return String(e);
   if ("hole" in e) return lang === "python" ? "..." : "/* empty */";
   if ("var" in e) return e.var;
-  if ("call" in e) return `${e.call}(${(e.args ?? []).map((a) => expression(a, lang)).join(", ")})`;
+  if ("call" in e) return `${e.call}(${(e.args ?? []).map((a) => expression(a, lang, 0, onFloorDiv, maybeNeg)).join(", ")})`;
   const js = lang === "javascript";
   const python = lang === "python";
   if ("not" in e) {
-    if (!python) return `!${expression(e.not, lang, 9)}`;
-    return wrap(`not ${expression(e.not, lang, RANK.not)}`, RANK.not < outer);
+    if (!python) return `!${expression(e.not, lang, 9, onFloorDiv, maybeNeg)}`;
+    return wrap(`not ${expression(e.not, lang, RANK.not, onFloorDiv, maybeNeg)}`, RANK.not < outer);
   }
   const rank = RANK[e.op];
+  if (e.op === "/" && lang === "cpp" && (canBeNegative(e.a, maybeNeg) || canBeNegative(e.b, maybeNeg))) {
+    onFloorDiv();
+    return `floorDiv(${expression(e.a, lang, 0, onFloorDiv, maybeNeg)}, ${expression(e.b, lang, 0, onFloorDiv, maybeNeg)})`;
+  }
   // Comparisons can't be chained, so both sides need brackets if equal.
-  const left = expression(e.a, lang, rank === 4 ? rank + 1 : rank);
-  const right = expression(e.b, lang, rank + 1);
-  if (e.op === "/" && js) return `Math.floor(${expression(e.a, lang, rank)} / ${right})`;
+  const left = expression(e.a, lang, rank === 4 ? rank + 1 : rank, onFloorDiv, maybeNeg);
+  const right = expression(e.b, lang, rank + 1, onFloorDiv, maybeNeg);
+  if (e.op === "/" && js) return `Math.floor(${expression(e.a, lang, rank, onFloorDiv, maybeNeg)} / ${right})`;
   return wrap(`${left} ${symbol(e.op, lang)} ${right}`, rank < outer);
 }
 
@@ -39,10 +120,10 @@ function wrap(code: string, needed: boolean): string {
   return needed ? `(${code})` : code;
 }
 
-function plusOne(e: Expr, lang: Language): string {
+function plusOne(e: Expr, lang: Language, onFloorDiv: () => void, maybeNeg: ReadonlySet<string>): string {
   if (typeof e === "number") return String(e + 1);
-  if (typeof e === "object" && "op" in e && e.op === "-" && e.b === 1) return expression(e.a, lang);
-  return `${expression(e, lang, RANK["+"])} + 1`;
+  if (typeof e === "object" && "op" in e && e.op === "-" && e.b === 1) return expression(e.a, lang, 0, onFloorDiv, maybeNeg);
+  return `${expression(e, lang, RANK["+"], onFloorDiv, maybeNeg)} + 1`;
 }
 
 /** Turns a program into readable code. JavaScript and C++ share their shape: `js` below means both. */
@@ -52,6 +133,9 @@ export function generate(program: Program, lang: Language, params: readonly Para
   const lines: string[] = [];
   const declared = new Set<string>();
   let repeatDepth = 0;
+  let needsFloorDiv = false;
+  const markFloorDiv = () => { needsFloorDiv = true; };
+  const maybeNeg = lang === "cpp" ? findMaybeNegativeVars(program, params) : new Set<string>();
 
   const emit = (depth: number, code: string) => lines.push((js ? "  " : "    ").repeat(depth) + code);
 
@@ -67,7 +151,7 @@ export function generate(program: Program, lang: Language, params: readonly Para
   }
 
   function statement(s: Stmt, depth: number) {
-    const x = (e: Expr, outer = 0) => expression(e, lang, outer);
+    const x = (e: Expr, outer = 0) => expression(e, lang, outer, markFloorDiv, maybeNeg);
     switch (s.do) {
       case "repeat": {
         const k = repeatDepth ? `_${repeatDepth}` : "_";
@@ -91,7 +175,7 @@ export function generate(program: Program, lang: Language, params: readonly Para
         braces(
           js
             ? `for (${s.var} = ${x(s.from)}; ${s.var} <= ${x(s.to, 5)}; ${s.var}++)`
-            : `for ${s.var} in range(${x(s.from)}, ${plusOne(s.to, lang)})`,
+            : `for ${s.var} in range(${x(s.from)}, ${plusOne(s.to, lang, markFloorDiv, maybeNeg)})`,
           s.body,
           depth,
         );
@@ -138,7 +222,10 @@ export function generate(program: Program, lang: Language, params: readonly Para
   body(program, inside);
   if (inside) {
     if (js) emit(0, "}");
-    lines.push("", `solve(${params.map((p) => expression(p.start, lang)).join(", ")})${js ? ";" : ""}`);
+    lines.push("", `solve(${params.map((p) => expression(p.start, lang, 0, markFloorDiv, maybeNeg)).join(", ")})${js ? ";" : ""}`);
+  }
+  if (lang === "cpp" && needsFloorDiv) {
+    return `${CPP_FLOOR_DIV}\n\n${lines.join("\n")}`;
   }
   return lines.join("\n");
 }

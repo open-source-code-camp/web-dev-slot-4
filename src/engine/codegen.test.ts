@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Expr, Param, Program } from "./ast";
 import { generate } from "./codegen";
@@ -101,7 +103,7 @@ describe("code export", () => {
       if (k < 3) return { var: name() };
       if (k === 3) return { call: "students" };
       if (k === 4) return { call: "number_at", args: [1 + pick(4)] };
-      return { op: (["+", "-", "*"] as const)[pick(3)], a: value(d + 1), b: value(d + 1) };
+      return { op: (["+", "-", "*", "/"] as const)[pick(4)], a: value(d + 1), b: value(d + 1) };
     };
     const block = (d: number): Program => Array.from({ length: 1 + pick(3) }, () => stmt(d));
     const stmt = (d: number): Program[number] => {
@@ -164,5 +166,137 @@ describe("code export", () => {
         }
       }"
     `);
+  });
+
+  it("floors negative division in C++ only when operands can be negative", () => {
+    const helper = [
+      "int floorDiv(int a, int b) {",
+      "  int q = a / b, r = a % b;",
+      "  return r != 0 && (r < 0) != (b < 0) ? q - 1 : q;",
+      "}",
+    ].join("\n");
+
+    // Non-negative literals stay plain without emitting the helper.
+    const plain = generate([{ do: "set", var: "x", value: { op: "/", a: { op: "+", a: 1, b: 2 }, b: 2 } }], "cpp");
+    expect(plain).toBe("int x = 0;\nx = (1 + 2) / 2;");
+
+    // Subtraction / negative operands emit the helper once at the top.
+    const neg = generate([
+      { do: "set", var: "x", value: { op: "/", a: { op: "-", a: 0, b: 1 }, b: 2 } },
+      { do: "set", var: "y", value: { op: "/", a: { op: "-", a: 0, b: 7 }, b: 2 } },
+    ], "cpp");
+    expect(neg).toBe([
+      helper,
+      "",
+      "int x = 0, y = 0;",
+      "x = floorDiv(0 - 1, 2);",
+      "y = floorDiv(0 - 7, 2);",
+    ].join("\n"));
+
+    // Subsequent calls do not leak helper state.
+    expect(generate([{ do: "set", var: "x", value: { op: "/", a: 4, b: 2 } }], "cpp")).toBe("int x = 0;\nx = 4 / 2;");
+
+    // Nested division checks both sides (outer negative divisor triggers helper).
+    const nested = generate([{ do: "set", var: "x", value: { op: "/", a: { op: "/", a: 7, b: 2 }, b: -2 } }], "cpp");
+    expect(nested).toBe([
+      helper,
+      "",
+      "int x = 0;",
+      "x = floorDiv(7 / 2, -2);",
+    ].join("\n"));
+
+    // Non-negative recursive solve() stays plain without emitting the helper.
+    const params: Param[] = [{ name: "lo", start: 1 }, { name: "hi", start: { call: "students" } }];
+    const rec = generate([
+      { do: "set", var: "m", value: { op: "/", a: { op: "+", a: { var: "lo" }, b: { var: "hi" } }, b: 2 } },
+    ], "cpp", params);
+    expect(rec).not.toContain("floorDiv");
+    expect(rec).toContain("m = (lo + hi) / 2;");
+
+    // Negative-capable division only inside solve(...) start arguments still emits the helper.
+    const startArg = generate([], "cpp", [{ name: "k", start: { op: "/", a: { op: "-", a: 0, b: 1 }, b: 2 } }]);
+    expect(startArg.startsWith(`${helper}\n\nvoid solve(int k) {`)).toBe(true);
+    expect(startArg).toContain("solve(floorDiv(0 - 1, 2));");
+
+    // Negative-capable division inside a repeat count emits the helper.
+    const inRepeat = generate([
+      { do: "repeat", times: { op: "/", a: { op: "-", a: 0, b: 1 }, b: 2 }, body: [] },
+    ], "cpp");
+    expect(inRepeat.startsWith(`${helper}\n\n`)).toBe(true);
+    expect(inRepeat).toContain("floorDiv(0 - 1, 2)");
+  });
+
+  it("keeps plain / for the four dividing level solutions", () => {
+    const levels = [
+      "01-rows/03-mirror-row.json",
+      "02-patterns/03-halve-it.json",
+      "08-recursion/03-two-lines-one.json",
+      "08-recursion/04-split-and-merge.json",
+    ];
+    for (const rel of levels) {
+      const raw = JSON.parse(readFileSync(path.join(__dirname, "../levels/packs", rel), "utf8"));
+      const cpp = generate(raw.solution, "cpp", raw.params ?? []);
+      expect(cpp).toContain("/");
+      expect(cpp).not.toContain("floorDiv");
+    }
+  });
+
+  it("tracks negative variables across set, change, count, control flow, and again", () => {
+    // Direct negative assignment then divide.
+    const negVar = generate([
+      { do: "set", var: "x", value: { op: "-", a: 0, b: 1 } },
+      { do: "set", var: "y", value: { op: "/", a: { var: "x" }, b: 2 } },
+    ], "cpp");
+    expect(negVar).toContain("int floorDiv(int a, int b)");
+    expect(negVar).toContain("y = floorDiv(x, 2);");
+
+    // Transitive fixed-point propagation.
+    const transitive = generate([
+      { do: "set", var: "a", value: { var: "b" } },
+      { do: "set", var: "b", value: { op: "-", a: 0, b: 1 } },
+      { do: "set", var: "y", value: { op: "/", a: { var: "a" }, b: 2 } },
+    ], "cpp");
+    expect(transitive).toContain("y = floorDiv(a, 2);");
+
+    // Negative change delta.
+    const byChange = generate([
+      { do: "set", var: "x", value: 4 },
+      { do: "change", var: "x", by: { op: "-", a: 0, b: 9 } },
+      { do: "set", var: "y", value: { op: "/", a: { var: "x" }, b: 2 } },
+    ], "cpp");
+    expect(byChange).toContain("y = floorDiv(x, 2);");
+
+    // Negative count start.
+    const byCount = generate([
+      { do: "count", var: "i", from: { op: "-", a: 0, b: 3 }, to: 3, body: [
+        { do: "set", var: "y", value: { op: "/", a: { var: "i" }, b: 2 } },
+      ] },
+    ], "cpp");
+    expect(byCount).toContain("y = floorDiv(i, 2);");
+
+    // Negative set inside if/else and while, used outside.
+    const inIf = generate([
+      { do: "if", cond: { op: "==", a: 1, b: 1 }, then: [], else: [{ do: "set", var: "x", value: { op: "-", a: 0, b: 1 } }] },
+      { do: "set", var: "y", value: { op: "/", a: { var: "x" }, b: 2 } },
+    ], "cpp");
+    expect(inIf).toContain("y = floorDiv(x, 2);");
+
+    const inWhile = generate([
+      { do: "while", cond: { op: "==", a: 1, b: 2 }, body: [{ do: "set", var: "x", value: { op: "-", a: 0, b: 1 } }] },
+      { do: "set", var: "y", value: { op: "/", a: { var: "x" }, b: 2 } },
+    ], "cpp");
+    expect(inWhile).toContain("y = floorDiv(x, 2);");
+
+    // Negativity flows across swapped recursive parameters: again(b, a).
+    const crossParam = generate([
+      { do: "again", args: [{ var: "b" }, { var: "a" }] },
+      { do: "set", var: "y", value: { op: "/", a: { var: "a" }, b: 2 } },
+    ], "cpp", [{ name: "a", start: 1 }, { name: "b", start: { op: "-", a: 0, b: 1 } }]);
+    expect(crossParam).toContain("int floorDiv(int a, int b)");
+    expect(crossParam).toContain("y = floorDiv(a, 2);");
+
+    // Unknown calls and holes stay conservative.
+    expect(generate([{ do: "set", var: "y", value: { op: "/", a: { call: "mystery" }, b: 2 } }], "cpp")).toContain("floorDiv(mystery(), 2)");
+    expect(generate([{ do: "set", var: "y", value: { op: "/", a: { hole: true }, b: 2 } }], "cpp")).toContain("floorDiv(/* empty */, 2)");
   });
 });
