@@ -99,6 +99,10 @@ describe("notes and ranges", () => {
   it.each([
     ["ways", [1, 2, 3, 4, 5, 6], [1, 1, 2, 3, 5, 8]],
     ["ways", [7, 7], [1, 1]],
+    // Jump over seat 2 (10) from seat 1 (2) to seat 3 (3).
+    ["cheapest", [2, 10, 3, 1, 5], [2, 12, 5, 6, 10]],
+    ["cheapest", [4, 7], [4, 11]],
+    ["cheapest", [10, 1, 1, 1], [10, 11, 11, 12]],
     // Every other seat gives 3 or 10. Seats 1 and 4 give 11.
     ["no-neighbours", [2, 1, 1, 9], [2, 2, 3, 11]],
     ["no-neighbours", [1, 5], [1, 5]],

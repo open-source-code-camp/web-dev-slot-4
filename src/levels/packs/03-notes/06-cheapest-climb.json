@@ -1,0 +1,115 @@
+{
+  "title": "Cheapest climb",
+  "concept": "Dynamic programming",
+  "difficulty": "medium",
+  "story": "Each seat has a toll to stand on it. You start on seat 1 and can step one or two seats ahead at a time.",
+  "task": "Under each seat, write the smallest total cost to reach it from seat 1.",
+  "hints": [
+    "You start on seat 1 and pay its cost. For seat 2, you can only come from seat 1, so add seats 1 and 2 first.",
+    "From seat 3 onward, your last step came from seat i − 1 or seat i − 2. Pick whichever note is smaller.",
+    "Compare note at i − 1 and note at i − 2 with “if / else”, then add the number at seat i and write it under seat i."
+  ],
+  "lesson": {
+    "idea": "Remember the cheapest cost to reach each seat. Each seat costs its own toll plus the smaller of the two notes before it.",
+    "time": "O(n)",
+    "spot": "“Minimum cost” or “cheapest way”, where each step only depends on a few earlier positions.",
+    "trap": "Forgetting seat 2’s base case. At seat 2, seat 0’s note is 0, so comparing them would wrongly skip seat 1.",
+    "quiz": [
+      {
+        "q": "Seats cost 2, 10, 3. What is the cheapest total to reach seat 3?",
+        "options": ["5", "15", "12"],
+        "answer": 0,
+        "why": "Jump straight from seat 1 to seat 3: 2 + 3 = 5, skipping the 10."
+      },
+      {
+        "q": "Best cost to seat 3 is 5 and to seat 4 is 6. Seat 5 costs 4. What is seat 5’s note?",
+        "options": ["9", "10", "5"],
+        "answer": 0,
+        "why": "Come from the cheaper note (5) and add seat 5’s toll: 5 + 4 = 9."
+      },
+      {
+        "q": "Always stepping onto the cheaper of the next two seats can fail. Why?",
+        "options": [
+          "A slightly costlier seat now can avoid a huge cost right after",
+          "It only works for sorting",
+          "It runs in O(n²)"
+        ],
+        "answer": 0,
+        "why": "You need the best total up to each seat, not just the next step’s price."
+      }
+    ]
+  },
+  "world": "row",
+  "blocks": ["count", "if_else", "var", "compare", "math"],
+  "ops": ["note", "note_at", "number_at", "students"],
+  "vars": ["i"],
+  "goal": { "type": "notes", "what": "cheapest" },
+  "tests": [
+    { "input": { "values": [2, 10, 3, 1, 5], "notes": true } },
+    { "input": { "values": [4, 7], "notes": true } },
+    { "input": { "values": [10, 1, 1, 1], "notes": true } },
+    { "input": { "values": [1, 99, 1, 1, 1, 99, 1, 1, 1], "notes": true } },
+    { "input": { "values": [5, 5, 5, 5, 5], "notes": true } }
+  ],
+  "solution": [
+    { "do": "call", "call": "note", "args": [1, { "call": "number_at", "args": [1] }] },
+    {
+      "do": "call",
+      "call": "note",
+      "args": [
+        2,
+        {
+          "op": "+",
+          "a": { "call": "number_at", "args": [1] },
+          "b": { "call": "number_at", "args": [2] }
+        }
+      ]
+    },
+    {
+      "do": "count",
+      "var": "i",
+      "from": 3,
+      "to": { "call": "students" },
+      "body": [
+        {
+          "do": "if",
+          "cond": {
+            "op": "<",
+            "a": { "call": "note_at", "args": [{ "op": "-", "a": { "var": "i" }, "b": 1 }] },
+            "b": { "call": "note_at", "args": [{ "op": "-", "a": { "var": "i" }, "b": 2 }] }
+          },
+          "then": [
+            {
+              "do": "call",
+              "call": "note",
+              "args": [
+                { "var": "i" },
+                {
+                  "op": "+",
+                  "a": { "call": "note_at", "args": [{ "op": "-", "a": { "var": "i" }, "b": 1 }] },
+                  "b": { "call": "number_at", "args": [{ "var": "i" }] }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "do": "call",
+              "call": "note",
+              "args": [
+                { "var": "i" },
+                {
+                  "op": "+",
+                  "a": { "call": "note_at", "args": [{ "op": "-", "a": { "var": "i" }, "b": 2 }] },
+                  "b": { "call": "number_at", "args": [{ "var": "i" }] }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "stars": { "blocks": 6, "steps": 150 },
+  "starter": []
+}
