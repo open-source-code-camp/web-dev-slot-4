@@ -55,6 +55,7 @@ export const GOALS: Record<WorldId, { label: string; goal: Goal }[]> = {
     { label: "Notes: how often each number appears", goal: { type: "notes", what: "counts" } },
     { label: "Notes: how many ranges cover each seat", goal: { type: "notes", what: "coverage" } },
     { label: "Notes: ways to reach each seat", goal: { type: "notes", what: "ways" } },
+    { label: "Notes: cheapest climb to each seat", goal: { type: "notes", what: "cheapest" } },
     { label: "Notes: best sum without neighbours", goal: { type: "notes", what: "no-neighbours" } },
     { label: "Notes: longest growing line", goal: { type: "notes", what: "growing" } },
     { label: "Notes: all numbers in order", goal: { type: "notes", what: "merged" } },
