@@ -4,7 +4,7 @@ import { NewsFeed } from "@/components/social/NewsFeed";
 import { PushToggle } from "@/components/social/PushToggle";
 import { getNews } from "@/server/queries";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "News and events" };
 
 export default async function NewsPage() {

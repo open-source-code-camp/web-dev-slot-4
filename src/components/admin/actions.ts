@@ -28,7 +28,6 @@ async function adminDb() {
 
 function refresh() {
   revalidatePath("/news");
-  revalidatePath("/api/news");
   revalidatePath("/(site)/events/[slug]", "page");
   revalidatePath("/admin");
 }
