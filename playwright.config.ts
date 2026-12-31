@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 
+// Lets machines with their own Chromium skip the download.
+const chromium = { launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined } };
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
@@ -10,14 +13,14 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "on-first-retry",
-    // Lets machines with their own Chromium skip the download.
-    launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"] } },
-    { name: "phone-sideways", use: { ...devices["Pixel 7 landscape"] } },
-    { name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 820, height: 1180 }, hasTouch: true } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], ...chromium } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "phone", use: { ...devices["Pixel 7"], ...chromium } },
+    { name: "phone-sideways", use: { ...devices["Pixel 7 landscape"], ...chromium } },
+    { name: "tablet", use: { ...devices["Desktop Chrome"], ...chromium, viewport: { width: 820, height: 1180 }, hasTouch: true } },
   ],
   webServer: [
     { command: "node scripts/local-platform.mjs", port: 54321, reuseExistingServer: !process.env.CI },
