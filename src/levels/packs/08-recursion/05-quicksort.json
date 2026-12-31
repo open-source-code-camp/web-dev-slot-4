@@ -1,0 +1,82 @@
+{
+  "title": "Pivot and split",
+  "concept": "Quicksort",
+  "difficulty": "hard",
+  "story": "Merge sort needed a spare sheet of paper to merge halves. Can you sort the row in place by picking a pivot and putting smaller students in front?",
+  "task": "Sort the row. Use seat lo as the pivot, then sort both sides.",
+  "hints": [
+    "One student alone is already in order, so only work if lo < hi. m marks the last smaller student: start it at lo.",
+    "Count i from lo + 1 to hi. Whenever seat lo > seat i, change m by 1 and swap m with i.",
+    "After the loop, swap lo with m so the pivot lands in its final seat. Then solve lo to m - 1, and m + 1 to hi."
+  ],
+  "lesson": {
+    "idea": "Quicksort: move smaller students in front of a pivot, then let the same function sort both sides.",
+    "time": "O(n log n)",
+    "spot": "Divide and conquer in place: do the splitting work first around a pivot, and no merge step is needed.",
+    "trap": "Always picking the first seat as pivot turns an already-sorted row into O(n²) work with lopsided splits.",
+    "quiz": [
+      {
+        "q": "With seat lo always chosen as the pivot, which row triggers quicksort’s O(n²) worst case?",
+        "options": ["A randomly shuffled row", "An already-sorted row", "A row where each pivot lands in the middle"],
+        "answer": 1,
+        "why": "The pivot is already the smallest element, so one side is empty and recursion shrinks by only 1 seat each time."
+      },
+      {
+        "q": "Why does quicksort usually beat merge sort on memory?",
+        "options": ["It swaps in place (O(log n) stack space on average)", "It never needs a call stack", "It copies only half of the row"],
+        "answer": 0,
+        "why": "Unlike merge sort’s O(n) extra array, quicksort rearranges the row directly."
+      },
+      {
+        "q": "After the pivot lands at seat m, which seats still need sorting?",
+        "options": ["lo to m, and m to hi", "Only m + 1 to hi", "lo to m - 1, and m + 1 to hi"],
+        "answer": 2,
+        "why": "Seat m is already in its final position, so skipping it avoids extra work and infinite recursion."
+      }
+    ]
+  },
+  "world": "row",
+  "blocks": ["if", "count", "again", "set", "change", "var", "compare", "math"],
+  "ops": ["swap", "bigger"],
+  "vars": ["lo", "hi", "m", "i"],
+  "params": [{ "name": "lo", "start": 1 }, { "name": "hi", "start": { "call": "students" } }],
+  "goal": { "type": "sorted" },
+  "tests": [
+    { "input": { "values": [5, 2, 9, 1, 7, 3] } },
+    { "input": { "values": [1, 2, 3, 4, 5, 6] } },
+    { "input": { "values": [6, 5, 4, 3, 2, 1] } },
+    { "input": { "values": [4, 2, 4, 1, 2, 3] } },
+    { "input": { "values": [2, 1, 3] } },
+    { "input": { "values": [5, 8, 2, 9, 1, 7, 3, 6, 4] }, "maxLooks": 24 }
+  ],
+  "solution": [
+    {
+      "do": "if",
+      "cond": { "op": "<", "a": { "var": "lo" }, "b": { "var": "hi" } },
+      "then": [
+        { "do": "set", "var": "m", "value": { "var": "lo" } },
+        {
+          "do": "count",
+          "var": "i",
+          "from": { "op": "+", "a": { "var": "lo" }, "b": 1 },
+          "to": { "var": "hi" },
+          "body": [
+            {
+              "do": "if",
+              "cond": { "call": "bigger", "args": [{ "var": "lo" }, { "var": "i" }] },
+              "then": [
+                { "do": "change", "var": "m", "by": 1 },
+                { "do": "call", "call": "swap", "args": [{ "var": "m" }, { "var": "i" }] }
+              ]
+            }
+          ]
+        },
+        { "do": "call", "call": "swap", "args": [{ "var": "lo" }, { "var": "m" }] },
+        { "do": "again", "args": [{ "var": "lo" }, { "op": "-", "a": { "var": "m" }, "b": 1 }] },
+        { "do": "again", "args": [{ "op": "+", "a": { "var": "m" }, "b": 1 }, { "var": "hi" }] }
+      ]
+    }
+  ],
+  "stars": { "blocks": 9, "steps": 140 },
+  "starter": []
+}

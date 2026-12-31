@@ -28,7 +28,7 @@ Many students in India clear a tough entrance exam and then get stuck on data st
 3. **Press Run.** The blocks are run step by step, and the characters on screen act out every move.
 4. **Pass the hidden tests.** If any test fails, the game replays the step where your logic went wrong.
 
-There are 37 levels. The first eight go from a single swap to selection sort. The next five are contest patterns with limits that slow answers don’t pass: running totals, two pointers, binary search, insertion sort and sliding window. Prefix sums, frequency counts and difference arrays follow. Then come stacks and queues in the canteen, up to matching brackets, and breadth-first search on a campus map, up to counting islands. Dijkstra comes next, in a city with roads of different lengths, including rebuilding the path. Then dynamic programming: counting ways, take it or leave it, and the longest growing line. The last pack is recursion, up to merge sort.
+There are 38 levels. The first eight go from a single swap to selection sort. The next five are contest patterns with limits that slow answers don’t pass: running totals, two pointers, binary search, insertion sort and sliding window. Prefix sums, frequency counts and difference arrays follow. Then come stacks and queues in the canteen, up to matching brackets, and breadth-first search on a campus map, up to counting islands. Dijkstra comes next, in a city with roads of different lengths, including rebuilding the path. Then dynamic programming: counting ways, take it or leave it, and the longest growing line. The last pack is recursion, up to merge sort and quicksort.
 
 ## Run it yourself
 

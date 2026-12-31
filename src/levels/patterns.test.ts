@@ -60,6 +60,29 @@ const slow: [string, string, Program, ("looks" | "actions")?][] = [
     { do: "count", var: "j", from: 1, to: { op: "-", a: n, b: 1 }, body: [
       { do: "count", var: "i", from: 1, to: { op: "-", a: n, b: v("j") }, body: [
         { do: "if", cond: { call: "bigger", args: [v("i"), plus(v("i"), 1)] }, then: [{ do: "call", call: "swap", args: [v("i"), plus(v("i"), 1)] }] }] }] }]],
+  ["quicksort", "bubble sort that calls itself", [
+    { do: "if", cond: { op: "<", a: v("lo"), b: v("hi") }, then: [
+      { do: "count", var: "i", from: v("lo"), to: minus(v("hi"), 1), body: [
+        { do: "if", cond: { call: "bigger", args: [v("i"), plus(v("i"), 1)] }, then: [{ do: "call", call: "swap", args: [v("i"), plus(v("i"), 1)] }] }] },
+      { do: "again", args: [v("lo"), minus(v("hi"), 1)] }] }]],
+  ["quicksort", "insertion sort that stops early", [
+    { do: "count", var: "i", from: 1, to: n, body: [
+      { do: "set", var: "m", value: v("i") },
+      { do: "count", var: "lo", from: 1, to: n, body: [
+        { do: "if", cond: { op: ">", a: v("m"), b: 1 }, then: [
+          { do: "set", var: "hi", value: v("m") },
+          { do: "if", cond: { call: "bigger", args: [minus(v("m"), 1), v("m")] }, then: [
+            { do: "call", call: "swap", args: [minus(v("m"), 1), v("m")] }, { do: "change", var: "m", by: -1 }] },
+          { do: "if", cond: { op: "==", a: v("hi"), b: v("m") }, then: [{ do: "set", var: "m", value: 1 }] }] }] }] }]],
+  ["quicksort", "insertion sort from the right", [
+    { do: "count", var: "i", from: 1, to: minus(n, 1), body: [
+      { do: "set", var: "m", value: minus(n, v("i")) },
+      { do: "count", var: "lo", from: 1, to: n, body: [
+        { do: "if", cond: { op: "<", a: v("m"), b: n }, then: [
+          { do: "set", var: "hi", value: v("m") },
+          { do: "if", cond: { call: "bigger", args: [v("m"), plus(v("m"), 1)] }, then: [
+            { do: "call", call: "swap", args: [v("m"), plus(v("m"), 1)] }, { do: "change", var: "m", by: 1 }] },
+          { do: "if", cond: { op: "==", a: v("hi"), b: v("m") }, then: [{ do: "set", var: "m", value: n }] }] }] }] }]],
 ];
 
 it.each(slow)("%s: %s is right but too slow", (slug, _, program, reason = "looks") => {
